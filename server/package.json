@@ -1,0 +1,11 @@
+{
+  "name": "freefit-social",
+  "private": true,
+  "scripts": {
+    "dev": "npx wrangler@4 dev --local --port 8787 --ip 0.0.0.0",
+    "migrate:local": "npx wrangler@4 d1 execute freefit-social --local --file schema.sql",
+    "migrate:remote": "npx wrangler@4 d1 execute freefit-social --remote --file schema.sql",
+    "deploy": "npx wrangler@4 deploy",
+    "test": "node --test test/*.test.mjs"
+  }
+}

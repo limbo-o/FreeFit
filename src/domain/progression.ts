@@ -1,0 +1,80 @@
+import { getTemplate, getTemplateExercises, type TemplateExercise } from '../db/repo/templates';
+import { countRunsOfTemplate, getWorkoutExercises, lastWorkoutsForTemplateBefore } from '../db/repo/workouts';
+import { dueSwaps, type Swap } from '../db/repo/variety';
+import { rotateForRun } from './ordering';
+import { progressExercise, type Outcome, type Run } from './progressionCore';
+
+export type PlannedSet = { templateSetId: number; weight: number; reps: number };
+
+export type PlannedExercise = TemplateExercise & {
+  planned: PlannedSet[];
+  outcome: Outcome;
+  /** Exercise variety: this slot changes exercise on this run (applied when the day locks in). */
+  swap?: Swap;
+  /** Badge text for the faded preview (null when nothing worth saying). */
+  progressLabel: string | null;
+  progressTone: Outcome['tone'];
+};
+
+/**
+ * Work out what each exercise of a template should be today from its progression rule and the
+ * template's recent runs, in the order the day should run them (rotated when the template is
+ * auto-ordered). The rules themselves live in `progressionCore` (pure, unit-tested); this just
+ * gathers the history for it.
+ */
+export function planTemplate(templateId: number, date: string): PlannedExercise[] {
+  const runs = lastWorkoutsForTemplateBefore(templateId, date).map((w) => ({ ...w, exercises: getWorkoutExercises(w.id) }));
+
+  const planned = getTemplateExercises(templateId).map((te) => {
+    const history: Run[] = [];
+    for (const w of runs) {
+      // Prefer the exact template row; fall back to exercise identity for rows logged before v6.
+      // Matched on the exercise too: after a swap the slot's old runs belong to the old exercise.
+      const we =
+        w.exercises.find((e) => e.templateExerciseId === te.id && e.exerciseId === te.exerciseId) ??
+        w.exercises.find((e) => e.fromTemplate && e.templateExerciseId === null && e.exerciseId === te.exerciseId);
+      if (we) history.push({ date: w.date, lockedAt: w.lockedAt, sets: we.sets.map((s) => ({ weight: s.weight, reps: s.reps, done: s.done, templateSetId: s.templateSetId })) });
+    }
+    const outcome = progressExercise(
+      te.sets.map((s) => ({ id: s.id, weight: s.targetWeight, reps: s.targetReps, updatedAt: s.updatedAt })),
+      {
+        mode: te.progression,
+        increment: te.increment,
+        everyRuns: te.everyRuns,
+        repMin: te.repMin,
+        repMax: te.repMax,
+        lastProgressedFrom: te.lastProgressedFrom,
+      },
+      history,
+    );
+    return {
+      ...te,
+      outcome,
+      planned: outcome.sets.map((s) => ({ templateSetId: s.id, weight: s.weight, reps: s.reps })),
+      progressLabel: outcome.label,
+      progressTone: outcome.tone,
+    };
+  });
+  // Exercise variety: a slot due a swap shows (and on lock-in becomes) its new exercise.
+  const swaps = dueSwaps(templateId, date, planned);
+  const withSwaps = planned.map((pe): PlannedExercise => {
+    const swap = swaps.get(pe.id);
+    if (!swap) return pe;
+    return {
+      ...pe,
+      exerciseId: swap.to.exerciseId,
+      exerciseName: swap.to.name,
+      category: swap.to.category,
+      measure: swap.to.measure,
+      repMin: swap.repMin,
+      repMax: swap.repMax,
+      swap,
+      // A new exercise starts afresh; nothing of the old one's run is consumed or carried.
+      outcome: { ...pe.outcome, changes: false, from: null },
+      planned: pe.planned.map((s) => ({ ...s, weight: swap.weight, reps: swap.reps })),
+      progressLabel: 'New',
+      progressTone: 'up',
+    };
+  });
+  return getTemplate(templateId)?.autoOrder ? rotateForRun(withSwaps, countRunsOfTemplate(templateId, date)) : withSwaps;
+}

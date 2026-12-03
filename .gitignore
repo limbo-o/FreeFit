@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Cloudflare dev state (local D1 database of the social server)
+.wrangler/

@@ -1,0 +1,9 @@
+name = "freefit-social"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+
+# Created with `npx wrangler d1 create freefit-social` (Liam's Cloudflare account, 2026-10-18).
+[[d1_databases]]
+binding = "DB"
+database_name = "freefit-social"
+database_id = "d2a31cc7-b867-4a11-bf09-93564cc6ad3a"

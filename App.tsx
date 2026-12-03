@@ -1,20 +1,48 @@
+import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { migrate } from './src/db';
+import { MenuHost } from './src/components/MenuHost';
+import { TipHost } from './src/components/TipHost';
+import { RootNavigator } from './src/navigation/RootNavigator';
+import { StyleSheet } from 'react-native';
+import { colors } from './src/theme';
+// Defines the background location task at load: iOS can relaunch the app just to deliver a fix.
+import './src/run/tracker';
+import { startStatsSync } from './src/social/api';
+
+// Schema + seed run synchronously before the first render so every screen can query immediately.
+migrate();
+startStatsSync();
+
+const theme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    primary: colors.accent,
+    background: colors.bg,
+    card: colors.bg,
+    text: colors.text,
+    border: colors.border,
+  },
+};
 
 export default function App() {
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <NavigationContainer theme={theme}>
+          <StatusBar style="light" />
+          <RootNavigator />
+          {/* First-run tips: an arrow and a line pointing at whatever is on screen. */}
+          <TipHost />
+          {/* One sheet for every context menu, above the navigator so it covers whatever is open. */}
+          <MenuHost />
+        </NavigationContainer>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+const styles = StyleSheet.create({ root: { flex: 1 } });
